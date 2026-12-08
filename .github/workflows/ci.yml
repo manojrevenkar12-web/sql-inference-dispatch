@@ -42,7 +42,9 @@ jobs:
       - name: Held-out runs once
         run: |
           if [ -f results/heldout.lock ]; then
-            set +e; go run ./cmd/sid heldout; code=$?; set -e
+            go build -o /tmp/sid ./cmd/sid
+            set +e; /tmp/sid heldout; code=$?; set -e
+            echo "second held-out run exited $code"
             test "$code" = "2"
             git diff --exit-code results/
           else
