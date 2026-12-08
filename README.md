@@ -11,24 +11,24 @@ turns into one model call per row: a few hundred for a filtered table, millions 
 
 > **Generated file.** Prose lives in `docs/README.template.md`; every number comes from `results/` through `go run ./cmd/sid readme`. Do not edit README.md by hand.
 
-The held-out worlds have not been run yet. Numbers below are from the dev worlds the designs were tuned on.
+Numbers below are from the held-out worlds (seeds [101 102 103]), run once after the claims were committed. Dev numbers are in `results/dev.json`.
 
 ## Results at a glance
 
-1,456 SQL statements over 19,918,165 rows, from 14 accounts, against two simulated model endpoints (a text LLM and a vision LLM) that slow down, rate-limit and fail on a schedule. Every design sees exactly the same statements, faults and random draws.
+1,792 SQL statements over 27,617,130 rows, from 14 accounts, against two simulated model endpoints (a text LLM and a vision LLM) that slow down, rate-limit and fail on a schedule. Every design sees exactly the same statements, faults and random draws.
 
 | | Per-row calls | Static batching | **This platform** |
 |---|---:|---:|---:|
-| Statements that succeed | 31.0% | 85.8% | **96.8%** |
-| Small statements answered within 30 s | 30.0% | 70.4% | **92.1%** |
-| Medium statements answered within 10 min | 0.0% | 86.1% | **93.2%** |
-| Statements within their cost quote | 94.3% | 100.0% | **99.9%** |
-| Requests sent per 1,000 rows | 440.1 | 33.7 | **19.4** |
-| Requests rate-limited (429) | 5,219,060 | 57,419 | **121** |
-| Peak rows held in the dispatcher | 10,519 | 944,246 | **90,035** |
-| Credits per 1,000 answered rows | 4.818 | 0.709 | **0.690** |
+| Statements that succeed | 9.3% | 68.1% | **92.0%** |
+| Small statements answered within 30 s | 8.2% | 51.7% | **85.8%** |
+| Medium statements answered within 10 min | 0.0% | 71.0% | **83.2%** |
+| Statements within their cost quote | 95.9% | 99.9% | **99.8%** |
+| Requests sent per 1,000 rows | 384.2 | 38.3 | **20.2** |
+| Requests rate-limited (429) | 7,191,549 | 277,764 | **169** |
+| Peak rows held in the dispatcher | 14,868 | 1,986,285 | **168,547** |
+| Credits per 1,000 answered rows | 16.936 | 0.862 | **0.870** |
 
-The platform succeeds on **96.8%** of statements, against 85.8% for static batching and 31.0% for one call per row. Gain over static batching, paired by statement: **+11.0 pts (95% interval +9.4 pts to +12.7 pts)**.
+The platform succeeds on **92.0%** of statements, against 68.1% for static batching and 9.3% for one call per row. Gain over static batching, paired by statement: **+23.8 pts (95% interval +21.7 pts to +25.8 pts)**.
 
 ![Statement success by design](docs/charts/success.svg)
 
@@ -38,32 +38,53 @@ During the text-model brownout the platform sends less than static batching: ada
 
 Fault windows in these worlds:
 
-- `text-llm` from minute 35 for 18 min: latency ×4, errors 25.0%, capacity ×0.6
-- `vision-llm` from minute 85 for 9 min: latency ×1, errors 100.0%, capacity ×1
+- `text-llm` from minute 40 for 22 min: latency ×3, errors 35.0%, capacity ×0.5
+- `vision-llm` from minute 45 for 14 min: latency ×2.5, errors 20.0%, capacity ×0.7
+- `text-llm` from minute 95 for 25 min: latency ×1, errors 0.0%, capacity ×0.4
+- `vision-llm` from minute 118 for 6 min: latency ×1, errors 100.0%, capacity ×1
+
+### Dev against held-out
+
+The held-out worlds have 25% more statements, more image and document columns, five times the corrupt inputs, and harder faults: both models degrade together, then the text model loses 60% of its capacity for 25 minutes, then the vision model goes down. Nothing was tuned on them.
+
+| Platform | Dev (tuned on) | Held-out (run once) |
+|---|---:|---:|
+| Statements | 1,456 | 1,792 |
+| Success | 96.8% | 92.0% |
+| Gain over static batching | +11.0 pts | +23.8 pts |
+| Small within 30 s | 92.1% | 85.8% |
+| Within quote | 99.9% | 99.8% |
+| Credits per 1,000 answered rows | 0.690 | 0.870 |
 
 ## Pre-registered claims
 
 The claims below were written into `configs/claims.json` and committed before the held-out worlds were run. `results/heldout.lock` records the hash of the claims file; `sid heldout` refuses to run a second time.
 
-Checked against dev only (15 of 15 hold); the held-out run decides.
+**13 of 15 pre-registered claims held on the held-out worlds.**
 
 | Claim (written before the held-out run) | Threshold | Observed | Held |
 |---|---:|---:|:---:|
-| At least 90% of statements succeed on the platform | >= 0.9 | 0.9677 | yes |
-| The platform's gain in statement success over static batching has a lower 95% bound of at least 5 points | >= 0.05 | 0.09409 | yes |
-| The platform succeeds on at least 40 points more statements than per-row calls | >= 0.4 | 0.6573 | yes |
-| At least 85% of small statements are answered within 30 seconds | >= 0.85 | 0.9214 | yes |
-| At least 97% of statements cost no more than their quote's upper bound | >= 0.97 | 0.9993 | yes |
-| Without backpressure the dispatcher holds at least 5 times more rows in memory | >= 5 | 12.93 | yes |
-| Per-row calls send at least 10 times more requests than the platform | >= 10 | 22.67 | yes |
-| The circuit breaker at least halves retries | <= 0.5 | 0.3021 | yes |
-| At most 1% of the platform's requests are rate-limited | <= 0.01 | 0.000313 | yes |
-| Fair share between statements adds at least 5 points of statement success | >= 0.05 | 0.112 | yes |
-| Answering repeated values from cache saves at least 5% of credits | >= 0.05 | 0.09814 | yes |
-| The platform spends no more credits per successful row than static batching | <= 1 | 0.9738 | yes |
-| The stratified gate stops at least 75% of model versions that break a stratum | >= 0.75 | 0.871 | yes |
-| A gate on the average stops at most 20% of them | <= 0.2 | 0.03226 | yes |
+| At least 90% of statements succeed on the platform | >= 0.9 | 0.9196 | yes |
+| The platform's gain in statement success over static batching has a lower 95% bound of at least 5 points | >= 0.05 | 0.2171 | yes |
+| The platform succeeds on at least 40 points more statements than per-row calls | >= 0.4 | 0.827 | yes |
+| At least 85% of small statements are answered within 30 seconds | >= 0.85 | 0.8582 | yes |
+| At least 97% of statements cost no more than their quote's upper bound | >= 0.97 | 0.9983 | yes |
+| Without backpressure the dispatcher holds at least 5 times more rows in memory | >= 5 | 16.97 | yes |
+| Per-row calls send at least 10 times more requests than the platform | >= 10 | 19.02 | yes |
+| The circuit breaker at least halves retries | <= 0.5 | 0.2302 | yes |
+| At most 1% of the platform's requests are rate-limited | <= 0.01 | 0.000303 | yes |
+| Fair share between statements adds at least 5 points of statement success | >= 0.05 | 0.2355 | yes |
+| Answering repeated values from cache saves at least 5% of credits | >= 0.05 | 0.03196 | no |
+| The platform spends no more credits per successful row than static batching | <= 1 | 1.008 | no |
+| The stratified gate stops at least 75% of model versions that break a stratum | >= 0.75 | 0.8929 | yes |
+| A gate on the average stops at most 20% of them | <= 0.2 | 0 | yes |
 | The stratified gate blocks at most 3 good versions of 120 | <= 3 | 0 | yes |
+
+### What the held-out run showed that dev did not
+
+- **Failed: Answering repeated values from cache saves at least 5% of credits** (threshold >= 0.05, observed 0.03196). The cache saved 3.2% of credits here against 9.8% on dev. The held-out worlds have the same share of repeated values, but more of the bill sits in large statements and image and document columns, most likely because repeats are a smaller part of that spend; the 5% bar did not leave room for that.
+- **Failed: The platform spends no more credits per successful row than static batching** (threshold <= 1, observed 1.008). Credits per answered row depend on which rows get answered. Static batching answered 31.6% of image statements and 26.2% of document statements; the platform answered 92.2% and 74.8%. Image and document rows cost several times a text row, so the platform's average row is dearer even where each row costs the same. The claim compared averages over different mixes; a fair comparison holds the mix fixed, which this metric does not. It is reported as failed.
+- **`minus_token_batching` beat the platform by +2.7 pts of statement success** (94.7% against 92.0%), which it did not do on dev. The 48,000-token cap per batch was set on dev, where document columns are 8% of statements. With more document columns, the cap splits 3,600-token documents into batches of about 13 rows; the likely cost is that the vision model, with 24 slots, spends them on many small batches and pays its fixed per-request latency more often. The platform keeps the cap: changing it after seeing held-out numbers would be tuning on the test. ADR 0006 records the follow-up.
 
 ## What each piece is worth
 
@@ -71,36 +92,36 @@ Each row removes (or adds) one mechanism from the platform and reruns the same w
 
 | Change to the platform | Success | vs platform | Small within 30 s | Peak queued rows | Retries | 429s | What the piece protects |
 |---|---:|---:|---:|---:|---:|---:|---|
-| `minus_row_errors` | 33.9% | -62.9 pts | 49.1% | 46,716 | 35,450 | 287 | the statement from one bad row (row-level NULL, 1% tolerance) |
-| `minus_fair_share` | 85.6% | -11.2 pts | 72.8% | 95,204 | 82,318 | 109 | small statements behind large ones (per-statement processor sharing) |
-| `minus_adaptive_concurrency` | 88.6% | -8.2 pts | 92.3% | 22,636 | 670,694 | 19,109 | the endpoints from overload when they slow down (AIMD on latency and 429s) |
-| `plus_hedging` | 95.5% | -1.3 pts | 92.4% | 89,994 | 78,475 | 153 | tail latency, at a cost (rejected on dev: see ADR 0004) |
-| `minus_breaker` | 96.0% | -0.8 pts | 92.2% | 90,080 | 241,571 | 3,338 | the endpoints and the retry bill during an outage |
-| `minus_backpressure` | 96.9% | +0.1 pts | 92.3% | 1,164,465 | 85,609 | 183 | the dispatcher's memory (caps queued rows per statement) |
-| `minus_token_batching` | 97.0% | +0.2 pts | 92.0% | 76,198 | 167,011 | 1,422 | batch latency on long inputs (token cap as well as row cap) |
-| `minus_cache` | 97.0% | +0.3 pts | 92.3% | 90,344 | 84,351 | 122 | credits on repeated values |
-| `minus_retry_budget` | 97.1% | +0.3 pts | 91.7% | 89,930 | 74,902 | 116 | the endpoints from a retry storm (caps retried rows at 15% of sent rows) |
+| `minus_row_errors` | 10.8% | -81.2 pts | 15.1% | 16,569 | 53,189 | 126 | the statement from one bad row (row-level NULL, 1% tolerance) |
+| `minus_fair_share` | 68.4% | -23.5 pts | 54.6% | 161,938 | 128,797 | 116 | small statements behind large ones (per-statement processor sharing) |
+| `minus_adaptive_concurrency` | 82.1% | -9.8 pts | 86.9% | 29,939 | 1,533,850 | 45,316 | the endpoints from overload when they slow down (AIMD on latency and 429s) |
+| `plus_hedging` | 91.5% | -0.4 pts | 86.1% | 168,419 | 158,215 | 496 | tail latency, at a cost (rejected on dev: see ADR 0004) |
+| `minus_breaker` | 91.6% | -0.4 pts | 86.5% | 164,028 | 572,456 | 5,558 | the endpoints and the retry bill during an outage |
+| `minus_backpressure` | 91.9% | -0.1 pts | 87.0% | 2,859,550 | 153,685 | 385 | the dispatcher's memory (caps queued rows per statement) |
+| `minus_cache` | 92.0% | +0.0 pts | 86.1% | 168,594 | 137,056 | 152 | credits on repeated values |
+| `minus_retry_budget` | 92.2% | +0.3 pts | 85.9% | 168,970 | 134,446 | 162 | the endpoints from a retry storm (caps retried rows at 15% of sent rows) |
+| `minus_token_batching` | 94.7% | +2.7 pts | 87.2% | 158,205 | 200,150 | 933 | batch latency on long inputs (token cap as well as row cap) |
 
-Not every piece buys statement success. Backpressure, the retry budget and the cache can score within a few tenths of a point of the platform, or above it, on success alone; they exist for the dispatcher's memory, the endpoints' health and the bill, and their columns show that. Hedging was in the platform during development and was taken out: on dev it cost 1.3 points of success and pushed 9% of statements over their quote, because a hedged request is a second bill for the same rows (ADR 0004).
+Not every piece buys statement success. Backpressure, the retry budget and the cache score within a few tenths of a point of the platform on success alone; they exist for the dispatcher's memory, the endpoints' health and the bill, and their columns show that. Removing the token cap scores above the platform on the held-out worlds (see above). Hedging was in the platform during development and was taken out: on dev it cost 1.3 points of success and pushed 9% of statements over their quote, because a hedged request is a second bill for the same rows (ADR 0004).
 
 ### By statement size and column type
 
 | Statement | Per-row calls | Static batching | This platform |
 |---|---:|---:|---:|
-| small | 46.1% | 81.6% | 95.5% |
-| medium | 0.0% | 93.7% | 99.2% |
-| large | 0.0% | 96.8% | 100.0% |
-| text column | 30.9% | 92.0% | 97.1% |
-| image column | 33.1% | 64.6% | 94.5% |
-| document column | 29.3% | 50.5% | 97.0% |
+| small | 13.5% | 63.9% | 92.6% |
+| medium | 0.0% | 75.7% | 91.5% |
+| large | 0.0% | 82.3% | 87.8% |
+| text column | 8.7% | 83.5% | 94.6% |
+| image column | 10.1% | 31.6% | 92.2% |
+| document column | 11.4% | 26.2% | 74.8% |
 
 ### Latency and work done
 
 | Design | Success | Small p50 | Small p99 | Medium p50 | Large p50 | Retries | Breaker opens | Cache hits |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `naive` | 31.0% | 12.0 s | 2.2 min | -1.0 s | -1.0 s | 3,372,041 | 0 | 0 |
-| `static_batch` | 85.8% | 2.8 s | 2.6 min | 18.0 s | 72.0 s | 2,157,622 | 0 | 0 |
-| `platform` | 96.8% | 2.6 s | 2.1 min | 11.1 s | 72.3 s | 72,987 | 9 | 1,975,871 |
+| `naive` | 9.3% | 12.5 s | 2.3 min | – | – | 4,551,371 | 0 | 0 |
+| `static_batch` | 68.1% | 3.2 s | 2.7 min | 25.1 s | 2.1 min | 9,976,799 | 0 | 0 |
+| `platform` | 92.0% | 3.1 s | 2.2 min | 16.3 s | 2.2 min | 131,782 | 19 | 2,556,103 |
 
 ## Quality gate for a new model version
 
@@ -108,9 +129,9 @@ Cost and uptime are half the problem; the other half is a model version that ans
 
 | Gate | Broken versions shipped | Good versions blocked |
 |---|---:|---:|
-| None | 31 of 31 | 0 |
-| One threshold on the pooled average | 30 of 31 | 0 of 89 |
-| **Per stratum (function × input), one-sided bound** | **4 of 31** | **0 of 89** |
+| None | 28 of 28 | 0 |
+| One threshold on the pooled average | 28 of 28 | 0 of 92 |
+| **Per stratum (function × input), one-sided bound** | **3 of 28** | **0 of 92** |
 
 ## How it works
 
@@ -188,4 +209,4 @@ con.sql("SELECT id, ai_classify('topic', body, 'billing,delivery,other') FROM ti
 
 ## Reproduce
 
-Same code, same configs, same seeds: same numbers. Result hash for this README: `c3012a1b59718451` (dev: `c3012a1b59718451`). CI reruns the dev study and fails if the hash or this README changes.
+Same code, same configs, same seeds: same numbers. Result hash for this README: `2b7141bd94858179` (dev: `c3012a1b59718451`). CI reruns the dev study and fails if the hash or this README changes.

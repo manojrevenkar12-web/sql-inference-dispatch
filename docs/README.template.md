@@ -41,12 +41,15 @@ The claims below were written into `configs/claims.json` and committed before th
 {{.ClaimsHeld}}
 
 {{.Claims}}
-## What each piece is worth
+{{if .Findings}}### What the held-out run showed that dev did not
+
+{{.Findings}}
+{{end}}## What each piece is worth
 
 Each row removes (or adds) one mechanism from the platform and reruns the same worlds. Sorted by statement success.
 
 {{.Ablations}}
-Not every piece buys statement success. Backpressure, the retry budget and the cache can score within a few tenths of a point of the platform, or above it, on success alone; they exist for the dispatcher's memory, the endpoints' health and the bill, and their columns show that. Hedging was in the platform during development and was taken out: on dev it cost 1.3 points of success and pushed 9% of statements over their quote, because a hedged request is a second bill for the same rows (ADR 0004).
+Not every piece buys statement success. Backpressure, the retry budget and the cache score within a few tenths of a point of the platform on success alone; they exist for the dispatcher's memory, the endpoints' health and the bill, and their columns show that. Removing the token cap scores above the platform on the held-out worlds (see above). Hedging was in the platform during development and was taken out: on dev it cost 1.3 points of success and pushed 9% of statements over their quote, because a hedged request is a second bill for the same rows (ADR 0004).
 
 ### By statement size and column type
 

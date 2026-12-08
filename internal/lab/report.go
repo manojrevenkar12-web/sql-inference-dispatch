@@ -32,6 +32,7 @@ type reportData struct {
 	Tiles, Designs, Ablations, ByInput, Gate, Claims   string
 	ClaimsHeld, DevVsHeldout, Faults, Hash, DevHash    string
 	SuccessPlatform, SuccessStatic, SuccessNaive, Gain string
+	Findings                                           string
 }
 
 func pct(x float64) string { return fmt.Sprintf("%.1f%%", 100*x) }
@@ -48,6 +49,9 @@ func num(x int) string {
 	return b.String()
 }
 func secs(x float64) string {
+	if x < 0 {
+		return "–" // no statement of that size succeeded
+	}
 	if x >= 120 {
 		return fmt.Sprintf("%.1f min", x/60)
 	}
@@ -179,6 +183,10 @@ func writeReport(p Paths) error {
 	}
 
 	if hasHeld {
+		d.Findings = findings(cur, dev.Summary, claims)
+	}
+
+	if hasHeld {
 		dp := dev.Summary.Designs["platform"]
 		var dh strings.Builder
 		dh.WriteString("| Platform | Dev (tuned on) | Held-out (run once) |\n|---|---:|---:|\n")
@@ -222,6 +230,47 @@ func writeReport(p Paths) error {
 	return os.WriteFile(p.f("README.md"), out.Bytes(), 0o644)
 }
 
+// notes explain a failed claim from numbers already in the README. They are read after the run, not
+// pre-registered, and say so.
+var notes = map[string]func(s, dev Summary) string{
+	"cost": func(s, _ Summary) string {
+		pl, sb := s.Designs["platform"], s.Designs["static_batch"]
+		return fmt.Sprintf("Credits per answered row depend on which rows get answered. Static batching answered %s of image statements and %s of document statements; the platform answered %s and %s. Image and document rows cost several times a text row, so the platform's average row is dearer even where each row costs the same. The claim compared averages over different mixes; a fair comparison holds the mix fixed, which this metric does not. It is reported as failed.",
+			rate(sb.ByInput["image"]), rate(sb.ByInput["document"]), rate(pl.ByInput["image"]), rate(pl.ByInput["document"]))
+	},
+	"cache": func(s, dev Summary) string {
+		return fmt.Sprintf("The cache saved %s of credits here against %s on dev. The held-out worlds have the same share of repeated values, but more of the bill sits in large statements and image and document columns, most likely because repeats are a smaller part of that spend; the 5%% bar did not leave room for that.",
+			pct(s.Derived["cache_credit_saving"]), pct(dev.Derived["cache_credit_saving"]))
+	},
+}
+
+func findings(s, dev Summary, claims []Claim) string {
+	var b strings.Builder
+	pl := s.Designs["platform"]
+	for _, c := range claims {
+		if c.Held || c.Observed == nil {
+			continue
+		}
+		fmt.Fprintf(&b, "- **Failed: %s** (threshold %s %g, observed %.4g).", c.Text, c.Op, c.Value, *c.Observed)
+		if f, ok := notes[c.ID]; ok {
+			b.WriteString(" " + f(s, dev))
+		}
+		b.WriteString("\n")
+	}
+	for _, n := range []string{"minus_token_batching", "minus_retry_budget", "minus_cache", "minus_backpressure", "minus_breaker", "plus_hedging"} {
+		x, ok := s.Designs[n]
+		if !ok || x.SuccessRate-pl.SuccessRate < 0.01 {
+			continue
+		}
+		fmt.Fprintf(&b, "- **`%s` beat the platform by %s of statement success** (%s against %s), which it did not do on dev.", n, pts(x.SuccessRate-pl.SuccessRate), pct(x.SuccessRate), pct(pl.SuccessRate))
+		if n == "minus_token_batching" {
+			fmt.Fprintf(&b, " The 48,000-token cap per batch was set on dev, where document columns are 8%% of statements. With more document columns, the cap splits 3,600-token documents into batches of about 13 rows; the likely cost is that the vision model, with 24 slots, spends them on many small batches and pays its fixed per-request latency more often. The platform keeps the cap: changing it after seeing held-out numbers would be tuning on the test. ADR 0006 records the follow-up.")
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
 // ---------------------------------------------------------------------------------------------- charts
 
 const (
@@ -246,7 +295,7 @@ func successChart(s Summary) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 %.0f" width="720" height="%.0f" %s>`, h, h, fontAttr)
 	fmt.Fprintf(&b, `<rect width="720" height="%.0f" fill="#ffffff"/>`, h)
-	fmt.Fprintf(&b, `<text x="16" y="24" font-size="15" font-weight="600" fill="%s">Statements that succeed, by design (%s worlds)</text>`, ink, s.Split)
+	fmt.Fprintf(&b, `<text x="16" y="24" font-size="15" font-weight="600" fill="%s">Statements that succeed, by design (%s worlds)</text>`, ink, splitName(s.Split))
 	fmt.Fprintf(&b, `<text x="16" y="42" font-size="12" fill="%s">Same statements, same faults, same luck for every design. Blue is the platform; grey bars remove or add one piece.</text>`, inkSoft)
 	for _, v := range []float64{0, 0.25, 0.5, 0.75, 1} {
 		x := left + v*width
@@ -308,12 +357,19 @@ func throughputChart(s Summary, faults []workload.Fault) []byte {
 	H := top + height + 50
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 %.0f" width="720" height="%.0f" %s>`, H, H, fontAttr)
 	fmt.Fprintf(&b, `<rect width="720" height="%.0f" fill="#ffffff"/>`, H)
-	fmt.Fprintf(&b, `<text x="16" y="24" font-size="15" font-weight="600" fill="%s">Rows answered per minute through the fault windows (first %s world)</text>`, ink, s.Split)
+	fmt.Fprintf(&b, `<text x="16" y="24" font-size="15" font-weight="600" fill="%s">Rows answered per minute through the fault windows (first %s world)</text>`, ink, splitName(s.Split))
 	fmt.Fprintf(&b, `<text x="16" y="42" font-size="12" fill="%s">Shaded: a model is degraded or down. Five-minute rolling mean.</text>`, inkSoft)
+	lastX, row := -1e9, 0
 	for _, f := range faults {
 		x0, x1 := X(f.StartMin), X(math.Min(float64(maxX), f.StartMin+f.Minutes))
 		fmt.Fprintf(&b, `<rect x="%.1f" y="%.0f" width="%.1f" height="%.0f" fill="#f2a600" fill-opacity="0.13"/>`, x0, top, x1-x0, height)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.0f" font-size="10" fill="%s">%s</text>`, x0+3, top+12, inkSoft, f.Model)
+		if x0-lastX < 60 {
+			row++
+		} else {
+			row = 0
+		}
+		lastX = x0
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.0f" font-size="10" fill="%s">%s</text>`, x0+3, top+12+float64(row)*12, inkSoft, f.Model)
 	}
 	for k := 0; k <= 4; k++ {
 		v := maxY * float64(k) / 4
@@ -351,6 +407,13 @@ func niceCeil(v float64) float64 {
 		}
 	}
 	return 10 * p
+}
+
+func splitName(s string) string {
+	if s == "heldout" {
+		return "held-out"
+	}
+	return s
 }
 
 func compact(v float64) string {
