@@ -1,0 +1,6 @@
+{
+  "_note": "Seeds, the gate's settings and the bootstrap. Dev worlds tune; held-out worlds run once, after the claims are written.",
+  "seeds": {"dev": [1, 2, 3], "heldout": [101, 102, 103]},
+  "bootstrap": 1000,
+  "gate": {"candidates": 40, "bad_share": 0.3, "sample_per_stratum": 600, "tolerance": 0.02, "z": 2.64, "flip_rate": 0.04}
+}

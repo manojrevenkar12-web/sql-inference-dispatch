@@ -1,0 +1,51 @@
+{
+  "_note": "The simulated warehouse: who calls AI functions from SQL, how big the statements are, what the inputs look like, and the models behind them. Model behaviour and faults are assumptions stated here.",
+  "minutes": 150,
+  "accounts": 14,
+  "statements_per_minute": 3.2,
+  "sizes": [
+    {"name": "small", "share": 0.70, "min_rows": 50, "max_rows": 2000, "deadline_s": 180},
+    {"name": "medium", "share": 0.25, "min_rows": 2000, "max_rows": 40000, "deadline_s": 1200},
+    {"name": "large", "share": 0.05, "min_rows": 80000, "max_rows": 250000, "deadline_s": 5400}
+  ],
+  "functions": [
+    {"name": "AI_FILTER", "share": 0.40, "out_tokens": 2},
+    {"name": "AI_CLASSIFY", "share": 0.25, "out_tokens": 4},
+    {"name": "AI_EXTRACT", "share": 0.15, "out_tokens": 60},
+    {"name": "AI_COMPLETE", "share": 0.20, "out_tokens": 160}
+  ],
+  "inputs": [
+    {"name": "text", "share": 0.80, "tokens_mean": 320, "tokens_sigma": 0.7, "model": "text-llm"},
+    {"name": "image", "share": 0.12, "tokens_mean": 1500, "tokens_sigma": 0.3, "model": "vision-llm"},
+    {"name": "document", "share": 0.08, "tokens_mean": 3600, "tokens_sigma": 0.6, "model": "vision-llm"}
+  ],
+  "duplicate_share": 0.12,
+  "duplicate_pool": 400,
+  "bad_input_share": 0.002,
+  "scan_rows_per_s": 50000,
+  "models": [
+    {"name": "text-llm", "replicas": 24, "slots": 4, "base_ms": 140, "prefill_ms_per_ktok": 28, "decode_ms_per_tok": 9, "tokens_per_s_limit": 2400000, "credits_per_mtok_in": 0.6, "credits_per_mtok_out": 2.4, "transient_error": 0.002},
+    {"name": "vision-llm", "replicas": 12, "slots": 2, "base_ms": 260, "prefill_ms_per_ktok": 22, "decode_ms_per_tok": 12, "tokens_per_s_limit": 2000000, "credits_per_mtok_in": 1.2, "credits_per_mtok_out": 4.0, "transient_error": 0.003}
+  ],
+  "faults": {
+    "dev": [
+      {"model": "text-llm", "start_min": 35, "minutes": 18, "latency_x": 4.0, "error": 0.25, "capacity_x": 0.6},
+      {"model": "vision-llm", "start_min": 85, "minutes": 9, "latency_x": 1.0, "error": 1.0, "capacity_x": 1.0}
+    ],
+    "heldout": [
+      {"model": "text-llm", "start_min": 40, "minutes": 22, "latency_x": 3.0, "error": 0.35, "capacity_x": 0.5},
+      {"model": "vision-llm", "start_min": 45, "minutes": 14, "latency_x": 2.5, "error": 0.2, "capacity_x": 0.7},
+      {"model": "text-llm", "start_min": 95, "minutes": 25, "latency_x": 1.0, "error": 0.0, "capacity_x": 0.4},
+      {"model": "vision-llm", "start_min": 118, "minutes": 6, "latency_x": 1.0, "error": 1.0, "capacity_x": 1.0}
+    ]
+  },
+  "shocks": {
+    "heldout": {
+      "statements_per_minute_x": 1.25,
+      "large_share": 0.08,
+      "image_share": 0.18,
+      "document_share": 0.12,
+      "bad_input_x": 5.0
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "_note": "Dispatch designs compared on the same statements and the same luck. 'platform' is the design this repository argues for; each ablation removes one mechanism from it, except plus_hedging, which adds hedged requests back: on the dev worlds they cost more capacity and quote headroom than they saved, so the platform ships without them.",
+  "designs": {
+    "naive": {
+      "batch_rows": 1, "batch_tokens": 0, "max_wait_s": 0, "concurrency": 0, "adaptive": false,
+      "retries": 3, "backoff": false, "retry_budget": 0, "breaker": false, "hedge": false, "fair": false,
+      "cache": false, "backpressure_rows": 0, "row_errors": false, "quote": false, "timeout_s": 60
+    },
+    "static_batch": {
+      "batch_rows": 32, "batch_tokens": 0, "max_wait_s": 0.2, "concurrency": 96, "adaptive": false,
+      "retries": 3, "backoff": true, "retry_budget": 0, "breaker": false, "hedge": false, "fair": false,
+      "cache": false, "backpressure_rows": 0, "row_errors": true, "quote": false, "timeout_s": 60
+    },
+    "platform": {
+      "batch_rows": 64, "batch_tokens": 48000, "max_wait_s": 0.15, "concurrency": 0, "adaptive": true,
+      "retries": 4, "backoff": true, "retry_budget": 0.15, "breaker": true, "hedge": false, "fair": true,
+      "cache": true, "backpressure_rows": 4096, "row_errors": true, "quote": true, "timeout_s": 0
+    }
+  },
+  "ablations": {
+    "minus_fair_share": {"fair": false},
+    "minus_adaptive_concurrency": {"adaptive": false, "concurrency": 0},
+    "minus_breaker": {"breaker": false},
+    "plus_hedging": {"hedge": true},
+    "minus_retry_budget": {"retry_budget": 0},
+    "minus_backpressure": {"backpressure_rows": 0},
+    "minus_cache": {"cache": false},
+    "minus_row_errors": {"row_errors": false},
+    "minus_token_batching": {"batch_tokens": 0}
+  },
+  "policy": {
+    "row_error_tolerance": 0.01,
+    "breaker_window": 40,
+    "breaker_error_rate": 0.5,
+    "breaker_cooldown_s": 5,
+    "hedge_budget": 0.05,
+    "hedge_after_quantile": 0.95,
+    "quote_sample_rows": 200,
+    "quote_overhead": 0.12,
+    "aimd_decrease": 0.8,
+    "aimd_min": 2,
+    "aimd_start": 16
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go test:*)",
+      "Bash(go vet:*)",
+      "Bash(gofmt:*)",
+      "Bash(go build:*)",
+      "Bash(go run ./cmd/sid dev)",
+      "Bash(go run ./cmd/sid claims)",
+      "Bash(go run ./cmd/sid readme)",
+      "Bash(python3 -m pytest:*)"
+    ],
+    "deny": [
+      "Bash(go run ./cmd/sid heldout:*)",
+      "Bash(wget:*)",
+      "Read(./.env)",
+      "Edit(./results/heldout.json)",
+      "Edit(./results/heldout.lock)",
+      "Edit(./README.md)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Edit|Write|MultiEdit|Bash", "hooks": [{"type": "command", "command": "python3 tools/hooks/guard.py"}]}
+    ],
+    "PostToolUse": [
+      {"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "python3 tools/hooks/after_edit.py"}]}
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+ "written": "2026-12-08, after the dev study and before the held-out run",
+ "note": "Predictions for held-out worlds 101-103: 25% more statements, more image and document columns, five times the corrupt inputs, and harder faults (both models degrade at once, then text capacity drops to 40% for 25 minutes, then a vision outage). Nothing was tuned on these worlds.",
+ "claims": [
+  {"id": "platform_success", "text": "At least 90% of statements succeed on the platform", "metric": "designs.platform.success_rate", "op": ">=", "value": 0.9},
+  {"id": "gain_vs_static", "text": "The platform's gain in statement success over static batching has a lower 95% bound of at least 5 points", "metric": "success_gain_vs_static_batch.1", "op": ">=", "value": 0.05},
+  {"id": "gain_vs_naive", "text": "The platform succeeds on at least 40 points more statements than per-row calls", "metric": "success_gain_vs_naive.0", "op": ">=", "value": 0.4},
+  {"id": "interactive", "text": "At least 85% of small statements are answered within 30 seconds", "metric": "designs.platform.small_answered_within_30s", "op": ">=", "value": 0.85},
+  {"id": "quote", "text": "At least 97% of statements cost no more than their quote's upper bound", "metric": "designs.platform.within_quote_share", "op": ">=", "value": 0.97},
+  {"id": "backpressure", "text": "Without backpressure the dispatcher holds at least 5 times more rows in memory", "metric": "derived.peak_queue_ratio_unbounded_over_platform", "op": ">=", "value": 5},
+  {"id": "sends", "text": "Per-row calls send at least 10 times more requests than the platform", "metric": "derived.naive_over_platform_sends", "op": ">=", "value": 10},
+  {"id": "breaker", "text": "The circuit breaker at least halves retries", "metric": "derived.breaker_retry_ratio", "op": "<=", "value": 0.5},
+  {"id": "rate_limits", "text": "At most 1% of the platform's requests are rate-limited", "metric": "derived.platform_rate_limited_share", "op": "<=", "value": 0.01},
+  {"id": "fair_share", "text": "Fair share between statements adds at least 5 points of statement success", "metric": "derived.fair_share_success_gain", "op": ">=", "value": 0.05},
+  {"id": "cache", "text": "Answering repeated values from cache saves at least 5% of credits", "metric": "derived.cache_credit_saving", "op": ">=", "value": 0.05},
+  {"id": "cost", "text": "The platform spends no more credits per successful row than static batching", "metric": "derived.credits_ratio_platform_over_static", "op": "<=", "value": 1.0},
+  {"id": "gate_catch", "text": "The stratified gate stops at least 75% of model versions that break a stratum", "metric": "derived.gate_catch_rate_stratified", "op": ">=", "value": 0.75},
+  {"id": "gate_pooled", "text": "A gate on the average stops at most 20% of them", "metric": "derived.gate_catch_rate_pooled", "op": "<=", "value": 0.2},
+  {"id": "gate_false_blocks", "text": "The stratified gate blocks at most 3 good versions of 120", "metric": "gate_totals.good_blocked_stratified", "op": "<=", "value": 3}
+ ]
+}

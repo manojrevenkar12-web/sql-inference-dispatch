@@ -1,0 +1,79 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Format, vet, tests (race)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+
+  reproduce:
+    name: Results reproduce and README is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Rerun the dev study
+        run: |
+          want=$(python3 -c "import json; print(json.load(open('results/dev.json'))['hash'])")
+          got=$(go run ./cmd/sid dev | awk '{print $3}')
+          echo "committed $want, reproduced $got"
+          test "$want" = "$got"
+      - name: README and charts are generated from the results
+        run: |
+          go run ./cmd/sid readme
+          git diff --exit-code README.md docs/charts results/dev.json
+      - name: Held-out runs once
+        run: |
+          if [ -f results/heldout.lock ]; then
+            set +e; go run ./cmd/sid heldout; code=$?; set -e
+            test "$code" = "2"
+            git diff --exit-code results/
+          else
+            echo "held-out not run yet"
+          fi
+      - name: Claims
+        run: go run ./cmd/sid claims
+
+  service:
+    name: DuckDB end to end and hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "duckdb>=1.1" "pyarrow>=15" "pytest>=8"
+      - run: python -m pytest -q clients/python tools/hooks
+
+  docker:
+    name: Container builds and serves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t sid .
+      - name: Smoke test
+        run: |
+          docker run -d --name sid -p 8080:8080 sid
+          for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
+          curl -sf localhost:8080/v1/statements -d '{"function":"AI_FILTER","prompt":"p","rows":["a","b","c"]}' | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['success'] and len(r['results'])==3, r"
+          docker logs sid | tail -3

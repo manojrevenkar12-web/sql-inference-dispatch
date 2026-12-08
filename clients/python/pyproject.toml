@@ -1,0 +1,12 @@
+[project]
+name = "sid-duckdb"
+version = "0.1.0"
+description = "DuckDB functions that call sql-inference-dispatch"
+requires-python = ">=3.10"
+dependencies = ["duckdb>=1.1", "pyarrow>=15"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
