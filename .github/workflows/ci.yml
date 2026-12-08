@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install "duckdb>=1.1" "pyarrow>=15" "pytest>=8"
+      - run: pip install "duckdb>=1.1" "pyarrow>=15" "numpy>=1.26" "pytest>=8"
       - run: python -m pytest -q clients/python tools/hooks
 
   docker:
