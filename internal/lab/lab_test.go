@@ -65,3 +65,24 @@ func TestClaimsFileMatchesTheSummary(t *testing.T) {
 		}
 	}
 }
+
+func TestReadmeIsTheSameEveryTime(t *testing.T) {
+	p := Paths{Root: "../.."}
+	if _, err := os.Stat(p.f("results", "dev.json")); err != nil {
+		t.Skip("no results yet")
+	}
+	read := func() string {
+		if err := WriteReadme(p); err != nil {
+			t.Fatal(err)
+		}
+		a, _ := os.ReadFile(p.f("README.md"))
+		b, _ := os.ReadFile(p.f("docs", "charts", "success.svg"))
+		return string(a) + string(b)
+	}
+	first := read()
+	for i := 0; i < 5; i++ {
+		if read() != first {
+			t.Fatal("README or charts differ between runs: something iterates a map without sorting")
+		}
+	}
+}

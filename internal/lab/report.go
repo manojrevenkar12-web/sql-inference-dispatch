@@ -138,7 +138,11 @@ func writeReport(p Paths) error {
 		}
 	}
 	sort.Slice(names, func(i, j int) bool {
-		return cur.Designs[names[i]].SuccessRate < cur.Designs[names[j]].SuccessRate
+		a, b := cur.Designs[names[i]].SuccessRate, cur.Designs[names[j]].SuccessRate
+		if a != b {
+			return a < b
+		}
+		return names[i] < names[j]
 	})
 	for _, n := range names {
 		x := cur.Designs[n]
@@ -289,7 +293,13 @@ func successChart(s Summary) []byte {
 	for n := range s.Designs {
 		names = append(names, n)
 	}
-	sort.Slice(names, func(i, j int) bool { return s.Designs[names[i]].SuccessRate > s.Designs[names[j]].SuccessRate })
+	sort.Slice(names, func(i, j int) bool {
+		a, b := s.Designs[names[i]].SuccessRate, s.Designs[names[j]].SuccessRate
+		if a != b {
+			return a > b
+		}
+		return names[i] < names[j] // ties: same order on every run
+	})
 	rowH, top, left, width := 26.0, 54.0, 210.0, 420.0
 	h := top + rowH*float64(len(names)) + 36
 	var b strings.Builder
